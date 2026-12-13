@@ -1,0 +1,12 @@
+{
+  "name": "antigravity-voice-recorder",
+  "version": "1.0.0",
+  "description": "Zero-dependency Antigravity Desktop plugin for recording and attaching native WAV audio.",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test",
+    "install-plugin": "node scripts/install-plugin.mjs",
+    "package-release": "node scripts/package-release.mjs"
+  }
+}

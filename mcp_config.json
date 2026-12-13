@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "voice-recorder-host": {
+      "command": "node",
+      "args": ["${PLUGIN_ROOT}/src/mcp-entry.mjs"]
+    }
+  }
+}

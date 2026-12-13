@@ -1,0 +1,7 @@
+{
+  "name": "voice-recorder",
+  "displayName": "Voice Recorder",
+  "version": "1.0.0",
+  "description": "Explicitly record and attach native WAV audio in Antigravity.",
+  "logo": "assets/logo.svg"
+}
