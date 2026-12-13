@@ -17,42 +17,40 @@ function installOverlay(version) {
   const shadow = host.attachShadow({ mode: 'open' });
   shadow.innerHTML = `<style>
     :host{font:inherit;color:var(--color-text-primary,#e6e6e6);display:inline-flex;align-items:center;position:relative}
-    button{font:inherit;color:inherit;cursor:pointer;border:1px solid var(--color-border-primary,rgba(255,255,255,.12));background:var(--color-background-secondary,rgba(255,255,255,.06));border-radius:8px;padding:5px 12px;font-size:12.5px;font-weight:500;line-height:1.4;transition:background-color 140ms ease,border-color 140ms ease,color 140ms ease}
-    button:hover{background:var(--color-background-tertiary,rgba(255,255,255,.12))} button:disabled{opacity:.45;cursor:not-allowed}
+    button{font:inherit;color:inherit;cursor:pointer;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);border-radius:9999px;padding:5px 12px;font-size:12px;font-weight:500;line-height:1.35;transition:background-color 140ms ease,border-color 140ms ease,color 140ms ease}
+    button:hover{background:rgba(255,255,255,.12)} button:disabled{opacity:.42;cursor:not-allowed}
     .mic-wrap{position:relative;display:inline-flex;align-items:center;justify-content:center}
     .mic{width:32px;height:32px;padding:0;border-radius:9999px;border:none;background:transparent;display:inline-flex;align-items:center;justify-content:center;color:var(--color-text-secondary,#b4b4b4);transition:background-color 140ms ease,color 140ms ease}
-    .mic:hover,.mic:focus-visible{background:var(--color-background-tertiary,rgba(255,255,255,.10));color:var(--color-text-primary,#f0f0f0);outline:none}
+    .mic:hover,.mic:focus-visible{background:rgba(255,255,255,.10);color:var(--color-text-primary,#f0f0f0);outline:none}
     .mic svg{width:17px;height:17px;display:block}
-    .tip{position:absolute;bottom:calc(100% + 9px);left:50%;transform:translateX(-50%) translateY(3px);white-space:nowrap;padding:5px 12px;border-radius:9999px;background:var(--color-background-primary,#171717);border:1px solid var(--color-border-primary,rgba(255,255,255,.14));color:var(--color-text-primary,#ececec);font-size:12px;font-weight:500;line-height:1.35;box-shadow:0 6px 20px rgba(0,0,0,.48);pointer-events:none;opacity:0;transition:opacity 120ms ease,transform 120ms ease;z-index:2147483001}
+    .tip{position:absolute;bottom:calc(100% + 9px);left:50%;transform:translateX(-50%) translateY(3px);white-space:nowrap;padding:5px 12px;border-radius:9999px;background:#161618;border:1px solid rgba(255,255,255,.11);color:#ececec;font-size:12px;font-weight:500;line-height:1.35;box-shadow:0 6px 20px rgba(0,0,0,.52);pointer-events:none;opacity:0;transition:opacity 120ms ease,transform 120ms ease;z-index:2147483001}
     .mic-wrap:hover .tip,.mic-wrap:focus-within .tip{opacity:1;transform:translateX(-50%) translateY(0)}
     .mic-wrap.recording .tip{opacity:0 !important}
-    .card{position:fixed;z-index:2147483000;right:24px;bottom:110px;width:min(316px,calc(100vw - 32px));box-sizing:border-box;padding:12px 14px;border:1px solid var(--color-border-primary,rgba(255,255,255,.14));border-radius:14px;background:var(--color-background-primary,#1a1a1d);box-shadow:0 12px 36px rgba(0,0,0,.55);color:var(--color-text-primary,#ececec);display:flex;flex-direction:column;gap:10px}
+    .card{position:fixed;z-index:2147483000;right:24px;bottom:110px;width:min(196px,calc(100vw - 32px));box-sizing:border-box;padding:10px 11px;border:1px solid rgba(255,255,255,.09);border-radius:12px;background:#141416;box-shadow:0 12px 32px rgba(0,0,0,.62);color:#e8e8ec;display:flex;flex-direction:column;gap:9px}
     .hidden{display:none !important}
-    .head{display:flex;justify-content:space-between;align-items:center;gap:8px}
-    .head-left{display:flex;align-items:center;gap:7px;min-width:0}
-    .head-right{display:flex;align-items:center;gap:6px;flex-shrink:0}
-    .dot{width:7px;height:7px;border-radius:9999px;background:#60a5fa;flex-shrink:0}
-    .dot.live{background:#ef4444;box-shadow:0 0 0 3px rgba(239,68,68,.22);animation:vr-pulse 1.2s ease-in-out infinite}
-    @keyframes vr-pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.55;transform:scale(.85)}}
-    .title{font-size:12.5px;font-weight:500;color:var(--color-text-secondary,#b8b8c0);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .time{font-size:12px;font-weight:600;color:var(--color-text-primary,#e8e8ee);font-variant-numeric:tabular-nums}
-    .close-btn{width:22px;height:22px;padding:0;border:none;border-radius:6px;background:transparent;color:var(--color-text-secondary,#8e8e98);display:inline-flex;align-items:center;justify-content:center;font-size:15px;line-height:1}
-    .close-btn:hover{background:rgba(255,255,255,.10);color:var(--color-text-primary,#f0f0f0)}
-    .player{display:flex;align-items:center;gap:10px;height:40px;padding:0 10px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07)}
-    .play-btn{width:26px;height:26px;padding:0;border-radius:9999px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.08);color:var(--color-text-primary,#f0f0f0);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;font-size:11px;line-height:1}
-    .play-btn:hover{background:rgba(255,255,255,.16)}
-    .wave{flex:1;height:28px;display:flex;align-items:center;justify-content:space-between;gap:2px}
-    .bar{flex:1;max-width:4px;min-width:2px;border-radius:9999px;background:#6b93f8;height:4px;transition:height 70ms ease}
-    .error-msg{font-size:12px;color:#ff9c9c;line-height:1.4;margin:0}
-    .actions{display:flex;align-items:center;justify-content:space-between;gap:8px}
-    .actions-right{display:flex;align-items:center;gap:6px}
-    .ghost{background:transparent;border-color:transparent;color:var(--color-text-secondary,#9e9ea8);padding:5px 8px}
-    .ghost:hover{background:rgba(239,68,68,.12);color:#fca5a5}
-    .danger{background:#dc2626;border-color:#dc2626;color:#fff}
-    .danger:hover{background:#b91c1c;border-color:#b91c1c}
-    .primary{background:#3b6ef5;border-color:#3b6ef5;color:#fff}
-    .primary:hover{background:#2d5ce0;border-color:#2d5ce0}
-  </style><span class="mic-wrap"><button class="mic" type="button" aria-label="录制并发送音频"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5.5 10.5a6.5 6.5 0 0 0 13 0"/><path d="M12 17v4"/><path d="M8.5 21h7"/><circle cx="19" cy="5" r="2" fill="currentColor" stroke="none"/></svg></button><span class="tip" role="tooltip">录制并发送音频</span></span><section class="card hidden" role="dialog" aria-label="语音录音"><div class="head"><div class="head-left"><span class="dot"></span><span class="title">按住录音，点击可锁定</span></div><div class="head-right"><span class="time">0:00</span><button class="close-btn" type="button" aria-label="关闭并丢弃">×</button></div></div><div class="player"><button class="play-btn hidden" type="button" aria-label="试听">▶</button><div class="wave" aria-hidden="true">${'<i class="bar"></i>'.repeat(36)}</div></div><div class="error-msg hidden" aria-live="polite"></div><div class="actions"></div></section>`;
+    .head{display:flex;justify-content:space-between;align-items:center;gap:6px;padding-bottom:7px;border-bottom:1px solid rgba(255,255,255,.07)}
+    .head-left{display:flex;align-items:center;gap:6px;min-width:0}
+    .head-right{display:flex;align-items:center;gap:4px;flex-shrink:0}
+    .dot{width:6px;height:6px;border-radius:9999px;background:#8ab4f8;flex-shrink:0}
+    .dot.live{background:#ef4444;box-shadow:0 0 0 3px rgba(239,68,68,.20);animation:vr-pulse 1.2s ease-in-out infinite}
+    @keyframes vr-pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.5;transform:scale(.85)}}
+    .title{font-size:12px;font-weight:500;color:#a8a8b2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .time{font-size:11.5px;font-weight:600;color:#e4e4ea;font-variant-numeric:tabular-nums}
+    .close-btn{width:20px;height:20px;padding:0;border:none;border-radius:9999px;background:transparent;color:#7c7c86;display:inline-flex;align-items:center;justify-content:center;font-size:14px;line-height:1}
+    .close-btn:hover{background:rgba(255,255,255,.09);color:#f0f0f4}
+    .player{display:flex;align-items:center;gap:8px;height:30px;padding:0 2px}
+    .play-btn{width:24px;height:24px;padding:0;border-radius:9999px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.07);color:#ececf0;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;font-size:10px;line-height:1}
+    .play-btn:hover{background:rgba(255,255,255,.15)}
+    .wave{flex:1;height:24px;display:flex;align-items:center;justify-content:space-between;gap:2px}
+    .bar{flex:1;max-width:3px;min-width:2px;border-radius:9999px;background:#8ab4f8;opacity:.85;height:4px;transition:height 70ms ease}
+    .error-msg{font-size:11.5px;color:#fca5a5;line-height:1.35;margin:0}
+    .actions{display:flex;align-items:center;gap:6px;padding-top:2px}
+    .actions button{flex:1;text-align:center}
+    .danger{background:rgba(239,68,68,.16);border-color:rgba(239,68,68,.35);color:#fca5a5}
+    .danger:hover{background:rgba(239,68,68,.26);border-color:rgba(239,68,68,.5)}
+    .primary{background:#e8eaed;border-color:#e8eaed;color:#141416;font-weight:600}
+    .primary:hover{background:#ffffff;border-color:#ffffff}
+  </style><span class="mic-wrap"><button class="mic" type="button" aria-label="点击/按住录音"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2.5H7a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7.5L14 2.5Z"/><path d="M14 2.5v5h5"/><path d="M9.5 14v2"/><path d="M12 11.5v5"/><path d="M14.5 13.5v3"/></svg></button><span class="tip" role="tooltip">点击/按住录音</span></span><section class="card hidden" role="dialog" aria-label="语音录音"><div class="head"><div class="head-left"><span class="dot"></span><span class="title">语音录音</span></div><div class="head-right"><span class="time">0:00</span><button class="close-btn" type="button" aria-label="关闭并丢弃">×</button></div></div><div class="player"><button class="play-btn hidden" type="button" aria-label="试听">▶</button><div class="wave" aria-hidden="true">${'<i class="bar"></i>'.repeat(18)}</div></div><div class="error-msg hidden" aria-live="polite"></div><div class="actions"></div></section>`;
   const micWrap = shadow.querySelector('.mic-wrap');
   const mic = shadow.querySelector('.mic');
   const card = shadow.querySelector('.card');
@@ -81,6 +79,7 @@ function installOverlay(version) {
   let wavBlob;
   let objectUrl;
   let holdTimer;
+  let recordingEpoch = 0;
   let previewAudio;
   let previewContext;
   let previewSource;
@@ -143,7 +142,7 @@ function installOverlay(version) {
       playBtn.textContent = '■';
       playBtn.setAttribute('aria-label', '结束试听');
       clearError();
-      status.textContent = '正在试听';
+      status.textContent = '试听中';
       audio.onended = () => stopPreview(true);
       void audio.play().then(() => {
         if (previewAudio === audio) previewAnimation = requestAnimationFrame(updatePreviewWaveform);
@@ -169,6 +168,7 @@ function installOverlay(version) {
   }
 
   function reset() {
+    recordingEpoch += 1;
     clearTimeout(holdTimer);
     stopPreview(false);
     releaseAudio();
@@ -184,7 +184,7 @@ function installOverlay(version) {
     micWrap.classList.remove('recording');
     actions.replaceChildren();
     clearError();
-    status.textContent = '按住录音，点击可锁定';
+    status.textContent = '语音录音';
     mic.disabled = false;
   }
 
@@ -226,11 +226,7 @@ function installOverlay(version) {
     positionCard();
     playBtn.classList.add('hidden');
     dot.classList.add('live');
-    const discard = makeButton('丢弃', reset, 'ghost');
-    const right = document.createElement('div');
-    right.className = 'actions-right';
-    right.append(makeButton('结束录音', stopRecording, 'danger'));
-    actions.replaceChildren(discard, right);
+    actions.replaceChildren(makeButton('结束录音', stopRecording, 'danger'));
   }
 
   function showReview() {
@@ -241,19 +237,15 @@ function installOverlay(version) {
     card.classList.remove('hidden');
     clearError();
     time.textContent = formatTime(durationMs);
-    status.textContent = '录音完成';
+    status.textContent = '已录制';
     const canAttach = durationMs >= MIN_MS && wavBlob && wavBlob.size > 44;
     playBtn.classList.toggle('hidden', !canAttach);
     playBtn.disabled = !canAttach;
-    const discard = makeButton('丢弃', reset, 'ghost');
     const attach = makeButton('附加', () => void attachAudio(false));
     const send = makeButton('发送', () => void attachAudio(true), 'primary');
     attach.disabled = send.disabled = !canAttach;
-    const right = document.createElement('div');
-    right.className = 'actions-right';
-    right.append(attach, send);
-    actions.replaceChildren(discard, right);
-    if (!canAttach) setError('录音不足 200 毫秒或 WAV 数据为空，请重新录制。');
+    actions.replaceChildren(attach, send);
+    if (!canAttach) setError('录音过短，请重录');
   }
 
   function positionCard() {
@@ -285,23 +277,27 @@ function installOverlay(version) {
   }
 
   async function beginRecording() {
-    if (state !== 'idle') return;
+    if (state === 'submitting') return;
+    if (state !== 'idle') reset();
+    const epoch = ++recordingEpoch;
     state = 'recording_pressing';
     startedAt = Date.now();
     samples = [];
     durationMs = 0;
+    time.textContent = '0:00';
     card.classList.remove('hidden');
     micWrap.classList.add('recording');
     clearError();
-    status.textContent = '正在请求麦克风…';
+    status.textContent = '启动中…';
     showRecordingControls();
-    holdTimer = setTimeout(() => {
-      if (state === 'recording_pressing') status.textContent = '录音中 · 松开即结束';
-    }, HOLD_MS);
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('此 renderer 不支持 getUserMedia');
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
-      if (state !== 'recording_pressing' && state !== 'recording_locked') { releaseAudio(); return; }
+      const captured = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+      if (epoch !== recordingEpoch || (state !== 'recording_pressing' && state !== 'recording_locked')) {
+        for (const track of captured.getTracks()) track.stop();
+        return;
+      }
+      stream = captured;
       context = new AudioContext();
       capturedSampleRate = context.sampleRate;
       source = context.createMediaStreamSource(stream);
@@ -312,11 +308,14 @@ function installOverlay(version) {
       source.connect(analyser);
       source.connect(processor);
       processor.connect(context.destination);
-      status.textContent = state === 'recording_locked' ? '录音中 · 点击“结束录音”完成' : '录音中 · 松开停止，短按可锁定';
+      status.textContent = '录音中';
       animation = requestAnimationFrame(updateWaveform);
     } catch (error) {
+      if (epoch !== recordingEpoch) return;
       releaseAudio();
       state = 'review';
+      dot.classList.remove('live');
+      status.textContent = '录音失败';
       setError(`无法开始录音：${error.message}`);
       actions.replaceChildren(makeButton('关闭', reset));
     }
@@ -414,7 +413,7 @@ function installOverlay(version) {
     state = sendAfterAttach ? 'submitting' : 'review';
     actions.querySelectorAll('button').forEach(button => { button.disabled = true; });
     clearError();
-    status.textContent = '正在附加 WAV…';
+    status.textContent = '附加中…';
     const file = new File([wavBlob], `recording-${Date.now()}.wav`, { type: 'audio/wav', lastModified: Date.now() });
     const before = attachmentMetrics(container);
     let attached = await tryFileInput(container, root, file, before);
@@ -428,7 +427,7 @@ function installOverlay(version) {
       return;
     }
     if (!sendAfterAttach) { reset(); return; }
-    status.textContent = '附件已确认，正在发送…';
+    status.textContent = '发送中…';
     await wait(160);
     const isPopupTrigger = btn => btn.hasAttribute('aria-haspopup') || /model|模型|auto|权限|录制|voice|语音|添加|context/i.test(`${btn.getAttribute('aria-label') || ''} ${btn.textContent || ''}`);
     const findSendButton = () => {
@@ -466,7 +465,7 @@ function installOverlay(version) {
   });
   mic.addEventListener('pointerup', () => {
     if (state === 'recording_pressing') {
-      if (Date.now() - startedAt < HOLD_MS) { state = 'recording_locked'; status.textContent = '录音中 · 点击“结束录音”完成'; }
+      if (Date.now() - startedAt < HOLD_MS) { state = 'recording_locked'; status.textContent = '录音中'; }
       else stopRecording();
     }
   });
@@ -520,6 +519,6 @@ function installOverlay(version) {
   host.__voiceRecorderDispose = () => { observer.disconnect(); window.removeEventListener('keydown', onKeyDown, true); reset(); };
 }
 
-export function buildOverlayBundle(version = '5') {
+export function buildOverlayBundle(version = '7') {
   return `(${installOverlay.toString()})(${JSON.stringify(version)})`;
 }

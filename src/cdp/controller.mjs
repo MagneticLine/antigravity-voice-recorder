@@ -3,7 +3,7 @@ import { CdpClient } from './client.mjs';
 import { buildOverlayBundle } from '../injected/overlay-bundle.mjs';
 
 const OVERLAY_KEY = 'data-voice-recorder-host';
-const OVERLAY_VERSION = '5';
+const OVERLAY_VERSION = '7';
 
 export class CdpController {
   #clients = new Map();
