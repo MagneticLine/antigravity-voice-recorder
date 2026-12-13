@@ -5,6 +5,9 @@ function installOverlay(version) {
   const EDITOR = '[contenteditable="true"][aria-label="Message input"]';
   const HOLD_MS = 250;
   const MIN_MS = 200;
+  const MAX_MS = 10 * 60 * 1000;
+  const TARGET_RATE = 16000;
+  const MAX_PCM_SAMPLES = TARGET_RATE * (MAX_MS / 1000);
   if (window.__voiceRecorderVersion === version && document.querySelectorAll(`[${HOST_ATTRIBUTE}]`).length === 1) return;
   for (const existing of document.querySelectorAll(`[${HOST_ATTRIBUTE}]`)) {
     try { existing.__voiceRecorderDispose?.(); } catch {}
@@ -13,7 +16,7 @@ function installOverlay(version) {
   window.__voiceRecorderVersion = version;
   const host = document.createElement('div');
   host.setAttribute(HOST_ATTRIBUTE, version);
-  host.style.cssText = 'display:inline-flex;position:relative;z-index:20;vertical-align:middle';
+  host.style.cssText = 'display:inline-flex;position:relative;z-index:20;vertical-align:middle;margin:0 4px 0 -2px';
   const shadow = host.attachShadow({ mode: 'open' });
   shadow.innerHTML = `<style>
     :host{font:inherit;color:var(--color-text-primary,#e6e6e6);display:inline-flex;align-items:center;position:relative}
@@ -75,10 +78,13 @@ function installOverlay(version) {
   let startedAt = 0;
   let durationMs = 0;
   let capturedSampleRate = 48000;
-  let samples = [];
+  let pcmChunks = [];
+  let totalPcmSamples = 0;
+  let resampleOffset = 0;
   let wavBlob;
   let objectUrl;
   let holdTimer;
+  let maxTimer;
   let recordingEpoch = 0;
   let previewAudio;
   let previewContext;
@@ -170,13 +176,16 @@ function installOverlay(version) {
   function reset() {
     recordingEpoch += 1;
     clearTimeout(holdTimer);
+    clearTimeout(maxTimer);
     stopPreview(false);
     releaseAudio();
     if (objectUrl) URL.revokeObjectURL(objectUrl);
     objectUrl = null;
     wavBlob = null;
     previewButton = null;
-    samples = [];
+    pcmChunks = [];
+    totalPcmSamples = 0;
+    resampleOffset = 0;
     state = 'idle';
     card.classList.add('hidden');
     playBtn.classList.add('hidden');
@@ -229,7 +238,7 @@ function installOverlay(version) {
     actions.replaceChildren(makeButton('结束录音', stopRecording, 'danger'));
   }
 
-  function showReview() {
+  function showReview(reachedLimit = false) {
     positionCard();
     stopPreview(false);
     state = 'review';
@@ -237,7 +246,7 @@ function installOverlay(version) {
     card.classList.remove('hidden');
     clearError();
     time.textContent = formatTime(durationMs);
-    status.textContent = '已录制';
+    status.textContent = reachedLimit ? '已达上限' : '已录制';
     const canAttach = durationMs >= MIN_MS && wavBlob && wavBlob.size > 44;
     playBtn.classList.toggle('hidden', !canAttach);
     playBtn.disabled = !canAttach;
@@ -256,22 +265,42 @@ function installOverlay(version) {
     card.style.bottom = `${Math.max(16, window.innerHeight - bounds.top + 10)}px`;
   }
 
-  function makeWav(floatSamples, sampleRate) {
-    const targetRate = 16000;
-    const outputLength = Math.max(1, Math.round(floatSamples.length * targetRate / sampleRate));
-    const bytes = new ArrayBuffer(44 + outputLength * 2);
+  function downsampleToInt16(floatChunk, sampleRate) {
+    const step = sampleRate / TARGET_RATE;
+    const estimated = Math.max(0, Math.ceil((floatChunk.length - resampleOffset) / step));
+    if (estimated === 0) {
+      resampleOffset -= floatChunk.length;
+      return new Int16Array(0);
+    }
+    const out = new Int16Array(estimated);
+    let written = 0;
+    while (resampleOffset < floatChunk.length && written < out.length) {
+      const i0 = Math.floor(resampleOffset);
+      const i1 = Math.min(i0 + 1, floatChunk.length - 1);
+      const frac = resampleOffset - i0;
+      const sample = Math.max(-1, Math.min(1, floatChunk[i0] * (1 - frac) + floatChunk[i1] * frac));
+      out[written++] = sample < 0 ? Math.round(sample * 32768) : Math.round(sample * 32767);
+      resampleOffset += step;
+    }
+    resampleOffset -= floatChunk.length;
+    return written === out.length ? out : out.subarray(0, written);
+  }
+
+  function buildWavFromInt16(chunks, sampleCount) {
+    const bytes = new ArrayBuffer(44 + sampleCount * 2);
     const view = new DataView(bytes);
     const tag = (offset, value) => [...value].forEach((character, index) => view.setUint8(offset + index, character.charCodeAt(0)));
     tag(0, 'RIFF'); view.setUint32(4, bytes.byteLength - 8, true); tag(8, 'WAVE'); tag(12, 'fmt ');
     view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
-    view.setUint32(24, targetRate, true); view.setUint32(28, targetRate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true); tag(36, 'data'); view.setUint32(40, outputLength * 2, true);
-    for (let index = 0; index < outputLength; index += 1) {
-      const position = index * sampleRate / targetRate;
-      const left = Math.min(Math.floor(position), floatSamples.length - 1);
-      const right = Math.min(left + 1, floatSamples.length - 1);
-      const fraction = position - left;
-      const sample = Math.max(-1, Math.min(1, floatSamples[left] * (1 - fraction) + floatSamples[right] * fraction));
-      view.setInt16(44 + index * 2, sample < 0 ? sample * 32768 : sample * 32767, true);
+    view.setUint32(24, TARGET_RATE, true); view.setUint32(28, TARGET_RATE * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true); tag(36, 'data'); view.setUint32(40, sampleCount * 2, true);
+    const pcmView = new Int16Array(bytes, 44, sampleCount);
+    let offset = 0;
+    for (const chunk of chunks) {
+      const remaining = sampleCount - offset;
+      if (remaining <= 0) break;
+      const slice = chunk.length > remaining ? chunk.subarray(0, remaining) : chunk;
+      pcmView.set(slice, offset);
+      offset += slice.length;
     }
     return bytes;
   }
@@ -282,7 +311,9 @@ function installOverlay(version) {
     const epoch = ++recordingEpoch;
     state = 'recording_pressing';
     startedAt = Date.now();
-    samples = [];
+    pcmChunks = [];
+    totalPcmSamples = 0;
+    resampleOffset = 0;
     durationMs = 0;
     time.textContent = '0:00';
     card.classList.remove('hidden');
@@ -290,6 +321,11 @@ function installOverlay(version) {
     clearError();
     status.textContent = '启动中…';
     showRecordingControls();
+    maxTimer = setTimeout(() => {
+      if (epoch === recordingEpoch && (state === 'recording_pressing' || state === 'recording_locked')) {
+        stopRecording({ reachedLimit: true });
+      }
+    }, MAX_MS);
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('此 renderer 不支持 getUserMedia');
       const captured = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
@@ -304,7 +340,20 @@ function installOverlay(version) {
       analyser = context.createAnalyser();
       analyser.fftSize = 256;
       processor = context.createScriptProcessor(4096, 1, 1);
-      processor.onaudioprocess = event => samples.push(new Float32Array(event.inputBuffer.getChannelData(0)));
+      processor.onaudioprocess = event => {
+        if (epoch !== recordingEpoch || (state !== 'recording_pressing' && state !== 'recording_locked')) return;
+        const downsampled = downsampleToInt16(event.inputBuffer.getChannelData(0), capturedSampleRate);
+        if (downsampled.length === 0) return;
+        const room = MAX_PCM_SAMPLES - totalPcmSamples;
+        if (room <= 0) {
+          stopRecording({ reachedLimit: true });
+          return;
+        }
+        const accepted = downsampled.length > room ? downsampled.subarray(0, room) : downsampled;
+        pcmChunks.push(accepted);
+        totalPcmSamples += accepted.length;
+        if (totalPcmSamples >= MAX_PCM_SAMPLES) stopRecording({ reachedLimit: true });
+      };
       source.connect(analyser);
       source.connect(processor);
       processor.connect(context.destination);
@@ -312,6 +361,7 @@ function installOverlay(version) {
       animation = requestAnimationFrame(updateWaveform);
     } catch (error) {
       if (epoch !== recordingEpoch) return;
+      clearTimeout(maxTimer);
       releaseAudio();
       state = 'review';
       dot.classList.remove('live');
@@ -321,21 +371,19 @@ function installOverlay(version) {
     }
   }
 
-  function stopRecording() {
+  function stopRecording(options = {}) {
     if (!['recording_pressing', 'recording_locked'].includes(state)) return;
     clearTimeout(holdTimer);
-    durationMs = Date.now() - startedAt;
+    clearTimeout(maxTimer);
+    durationMs = Math.min(MAX_MS, Date.now() - startedAt);
     releaseAudio();
-    const total = samples.reduce((sum, chunk) => sum + chunk.length, 0);
-    if (total > 0) {
-      const merged = new Float32Array(total);
-      let offset = 0;
-      for (const chunk of samples) { merged.set(chunk, offset); offset += chunk.length; }
-      const wav = makeWav(merged, capturedSampleRate);
+    if (totalPcmSamples > 0) {
+      const wav = buildWavFromInt16(pcmChunks, totalPcmSamples);
       wavBlob = new Blob([wav], { type: 'audio/wav' });
       objectUrl = URL.createObjectURL(wavBlob);
     }
-    showReview();
+    pcmChunks = [];
+    showReview(Boolean(options.reachedLimit));
   }
 
   function attachmentMetrics(container) {
@@ -519,6 +567,6 @@ function installOverlay(version) {
   host.__voiceRecorderDispose = () => { observer.disconnect(); window.removeEventListener('keydown', onKeyDown, true); reset(); };
 }
 
-export function buildOverlayBundle(version = '7') {
+export function buildOverlayBundle(version = '8') {
   return `(${installOverlay.toString()})(${JSON.stringify(version)})`;
 }

@@ -3,15 +3,34 @@ import { CdpClient } from './client.mjs';
 import { buildOverlayBundle } from '../injected/overlay-bundle.mjs';
 
 const OVERLAY_KEY = 'data-voice-recorder-host';
-const OVERLAY_VERSION = '7';
+const OVERLAY_VERSION = '8';
 
 export class CdpController {
   #clients = new Map();
+  #lastErrors = new Map();
   #timer;
   #disposed = false;
   #bundle = buildOverlayBundle(OVERLAY_VERSION);
+  #discoverFn;
+  #clientFactory;
 
-  constructor(options = {}) { this.intervalMs = options.intervalMs ?? 1500; this.onError = options.onError ?? (error => process.stderr.write(`[voice-recorder] ${error.message}\n`)); }
+  constructor(options = {}) {
+    this.intervalMs = options.intervalMs ?? 1500;
+    this.onError = options.onError ?? (error => process.stderr.write(`[voice-recorder] ${error.message}\n`));
+    this.#discoverFn = options.discover ?? discoverDevTools;
+    this.#clientFactory = options.createClient ?? ((url, opts) => new CdpClient(url, opts));
+  }
+
+  #reportError(key, error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (this.#lastErrors.get(key) === message) return;
+    this.#lastErrors.set(key, message);
+    this.onError(error instanceof Error ? error : new Error(message));
+  }
+
+  #clearError(key) {
+    this.#lastErrors.delete(key);
+  }
 
   start() {
     if (this.#timer || this.#disposed) return;
@@ -23,19 +42,48 @@ export class CdpController {
   async poll() {
     if (this.#disposed) return;
     let discovery;
-    try { discovery = await discoverDevTools(); } catch (error) { this.onError(error); return; }
+    try {
+      discovery = await this.#discoverFn();
+      this.#clearError('discover');
+    } catch (error) {
+      this.#reportError('discover', error);
+      return;
+    }
     const pages = discovery.targets.filter(target => target.type === 'page' && target.webSocketDebuggerUrl && (target.title?.includes('Antigravity') || target.url?.includes('127.0.0.1:')));
     const liveIds = new Set(pages.map(page => page.id));
-    for (const [id, client] of this.#clients) if (!liveIds.has(id)) { client.close(); this.#clients.delete(id); }
+    for (const [id, client] of this.#clients) {
+      if (!liveIds.has(id) || client.isOpen === false) {
+        try { client.close(); } catch {}
+        this.#clients.delete(id);
+        this.#clearError(`target:${id}`);
+      }
+    }
     await Promise.all(pages.map(page => this.#inject(page)));
   }
 
   async #inject(page) {
+    const errKey = `target:${page.id}`;
     try {
       let client = this.#clients.get(page.id);
-      if (!client) { client = await new CdpClient(page.webSocketDebuggerUrl).connect(); this.#clients.set(page.id, client); }
+      if (!client || client.isOpen === false) {
+        client = this.#clientFactory(page.webSocketDebuggerUrl, {
+          onClose: () => {
+            if (this.#clients.get(page.id) === client) this.#clients.delete(page.id);
+          },
+        });
+        await client.connect();
+        this.#clients.set(page.id, client);
+      }
       await client.evaluate(`(()=>{if(window.__voiceRecorderVersion==='${OVERLAY_VERSION}'&&document.querySelectorAll('[${OVERLAY_KEY}]').length===1)return 'present';for(const el of document.querySelectorAll('[${OVERLAY_KEY}]')){try{el.__voiceRecorderDispose?.();}catch{}el.remove();}${this.#bundle}\nreturn 'injected'})()`);
-    } catch (error) { this.onError(new Error(`CDP target ${page.id}: ${error.message}`)); }
+      this.#clearError(errKey);
+    } catch (error) {
+      const dead = this.#clients.get(page.id);
+      if (dead) {
+        try { dead.close(); } catch {}
+        this.#clients.delete(page.id);
+      }
+      this.#reportError(errKey, new Error(`CDP target ${page.id}: ${error.message}`));
+    }
   }
 
   async dispose() {
@@ -46,5 +94,6 @@ export class CdpController {
       client.close();
     }));
     this.#clients.clear();
+    this.#lastErrors.clear();
   }
 }

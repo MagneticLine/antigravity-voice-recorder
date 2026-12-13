@@ -3,8 +3,16 @@ export class CdpClient {
   #nextId = 0;
   #pending = new Map();
   #closed = false;
+  #onClose;
 
-  constructor(webSocketDebuggerUrl) { this.url = webSocketDebuggerUrl; }
+  constructor(webSocketDebuggerUrl, options = {}) {
+    this.url = webSocketDebuggerUrl;
+    this.#onClose = options.onClose ?? null;
+  }
+
+  get isOpen() {
+    return !this.#closed && this.#socket?.readyState === WebSocket.OPEN;
+  }
 
   async connect() {
     if (this.#socket) return this;
@@ -14,7 +22,11 @@ export class CdpClient {
       this.#socket.addEventListener('error', () => reject(new Error(`CDP websocket connection failed: ${this.url}`)), { once: true });
     });
     this.#socket.addEventListener('message', event => this.#handleMessage(event.data));
-    this.#socket.addEventListener('close', () => this.#failPending(new Error('CDP websocket closed')));
+    this.#socket.addEventListener('close', () => {
+      this.#closed = true;
+      this.#failPending(new Error('CDP websocket closed'));
+      this.#onClose?.();
+    });
     return this;
   }
 
