@@ -1,9 +1,11 @@
 import { discoverDevTools } from './devtools-port.mjs';
 import { CdpClient } from './client.mjs';
+import { createVoiceDeviceReader } from './user-settings.mjs';
 import { buildOverlayBundle } from '../injected/overlay-bundle.mjs';
 
 const OVERLAY_KEY = 'data-voice-recorder-host';
-const OVERLAY_VERSION = '8';
+const PORTAL_KEY = 'data-voice-recorder-portal';
+const OVERLAY_VERSION = '12';
 
 export class CdpController {
   #clients = new Map();
@@ -13,12 +15,14 @@ export class CdpController {
   #bundle = buildOverlayBundle(OVERLAY_VERSION);
   #discoverFn;
   #clientFactory;
+  #readVoiceDeviceId;
 
   constructor(options = {}) {
     this.intervalMs = options.intervalMs ?? 1500;
     this.onError = options.onError ?? (error => process.stderr.write(`[voice-recorder] ${error.message}\n`));
     this.#discoverFn = options.discover ?? discoverDevTools;
     this.#clientFactory = options.createClient ?? ((url, opts) => new CdpClient(url, opts));
+    this.#readVoiceDeviceId = options.readVoiceDeviceId ?? createVoiceDeviceReader();
   }
 
   #reportError(key, error) {
@@ -58,10 +62,11 @@ export class CdpController {
         this.#clearError(`target:${id}`);
       }
     }
-    await Promise.all(pages.map(page => this.#inject(page)));
+    const preferredDeviceId = await this.#readVoiceDeviceId().catch(() => '');
+    await Promise.all(pages.map(page => this.#inject(page, preferredDeviceId)));
   }
 
-  async #inject(page) {
+  async #inject(page, preferredDeviceId = '') {
     const errKey = `target:${page.id}`;
     try {
       let client = this.#clients.get(page.id);
@@ -74,7 +79,8 @@ export class CdpController {
         await client.connect();
         this.#clients.set(page.id, client);
       }
-      await client.evaluate(`(()=>{if(window.__voiceRecorderVersion==='${OVERLAY_VERSION}'&&document.querySelectorAll('[${OVERLAY_KEY}]').length===1)return 'present';for(const el of document.querySelectorAll('[${OVERLAY_KEY}]')){try{el.__voiceRecorderDispose?.();}catch{}el.remove();}${this.#bundle}\nreturn 'injected'})()`);
+      const deviceExpr = `window.__voiceRecorderPreferredDeviceId=${JSON.stringify(preferredDeviceId)};`;
+      await client.evaluate(`(()=>{${deviceExpr}if(window.__voiceRecorderVersion==='${OVERLAY_VERSION}'&&typeof window.__voiceRecorderDispose==='function')return 'present';try{window.__voiceRecorderDispose?.();}catch{}for(const el of document.querySelectorAll('[${OVERLAY_KEY}]')){try{el.__voiceRecorderDispose?.();}catch{}el.remove();}for(const portal of document.querySelectorAll('[${PORTAL_KEY}]')){portal.remove();}${this.#bundle}\nreturn 'injected'})()`);
       this.#clearError(errKey);
     } catch (error) {
       const dead = this.#clients.get(page.id);
@@ -90,7 +96,7 @@ export class CdpController {
     this.#disposed = true;
     clearInterval(this.#timer);
     await Promise.all([...this.#clients.values()].map(async client => {
-      try { await client.evaluate(`(()=>{delete window.__voiceRecorderVersion;for(const host of document.querySelectorAll('[${OVERLAY_KEY}]')){try{host.__voiceRecorderDispose?.();}catch{}host.remove();}return true})()`); } catch (error) { this.onError(error); }
+      try { await client.evaluate(`(()=>{try{window.__voiceRecorderDispose?.();}catch{}delete window.__voiceRecorderDispose;delete window.__voiceRecorderVersion;delete window.__voiceRecorderPreferredDeviceId;for(const host of document.querySelectorAll('[${OVERLAY_KEY}]')){try{host.__voiceRecorderDispose?.();}catch{}host.remove();}for(const portal of document.querySelectorAll('[${PORTAL_KEY}]')){portal.remove();}return true})()`); } catch (error) { this.onError(error); }
       client.close();
     }));
     this.#clients.clear();

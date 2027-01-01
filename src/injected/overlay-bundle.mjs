@@ -1,5 +1,6 @@
 function installOverlay(version) {
   const HOST_ATTRIBUTE = 'data-voice-recorder-host';
+  const PORTAL_ATTRIBUTE = 'data-voice-recorder-portal';
   const COMPOSER = '[data-agent-composer-root]';
   const INPUT_BOX = '[data-testid="agent-input-box"]';
   const EDITOR = '[contenteditable="true"][aria-label="Message input"]';
@@ -8,28 +9,42 @@ function installOverlay(version) {
   const MAX_MS = 10 * 60 * 1000;
   const TARGET_RATE = 16000;
   const MAX_PCM_SAMPLES = TARGET_RATE * (MAX_MS / 1000);
-  if (window.__voiceRecorderVersion === version && document.querySelectorAll(`[${HOST_ATTRIBUTE}]`).length === 1) return;
+  if (window.__voiceRecorderVersion === version && typeof window.__voiceRecorderDispose === 'function') return;
+  try { window.__voiceRecorderDispose?.(); } catch {}
   for (const existing of document.querySelectorAll(`[${HOST_ATTRIBUTE}]`)) {
     try { existing.__voiceRecorderDispose?.(); } catch {}
     existing.remove();
   }
+  for (const existingPortal of document.querySelectorAll(`[${PORTAL_ATTRIBUTE}]`)) {
+    existingPortal.remove();
+  }
   window.__voiceRecorderVersion = version;
+  let disposed = false;
   const host = document.createElement('div');
   host.setAttribute(HOST_ATTRIBUTE, version);
-  host.style.cssText = 'display:inline-flex;position:relative;z-index:20;vertical-align:middle;margin:0 4px 0 -2px';
+  host.style.cssText = 'display:inline-flex;position:relative;vertical-align:middle;margin:0 4px 0 -2px';
   const shadow = host.attachShadow({ mode: 'open' });
   shadow.innerHTML = `<style>
     :host{font:inherit;color:var(--color-text-primary,#e6e6e6);display:inline-flex;align-items:center;position:relative}
-    button{font:inherit;color:inherit;cursor:pointer;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);border-radius:9999px;padding:5px 12px;font-size:12px;font-weight:500;line-height:1.35;transition:background-color 140ms ease,border-color 140ms ease,color 140ms ease}
-    button:hover{background:rgba(255,255,255,.12)} button:disabled{opacity:.42;cursor:not-allowed}
     .mic-wrap{position:relative;display:inline-flex;align-items:center;justify-content:center}
-    .mic{width:32px;height:32px;padding:0;border-radius:9999px;border:none;background:transparent;display:inline-flex;align-items:center;justify-content:center;color:var(--color-text-secondary,#b4b4b4);transition:background-color 140ms ease,color 140ms ease}
+    .mic{width:32px;height:32px;padding:0;border-radius:9999px;border:none;background:transparent;display:inline-flex;align-items:center;justify-content:center;color:var(--color-text-secondary,#b4b4b4);cursor:pointer;transition:background-color 140ms ease,color 140ms ease}
     .mic:hover,.mic:focus-visible{background:rgba(255,255,255,.10);color:var(--color-text-primary,#f0f0f0);outline:none}
+    .mic:disabled{opacity:.42;cursor:not-allowed}
     .mic svg{width:17px;height:17px;display:block}
     .tip{position:absolute;bottom:calc(100% + 9px);left:50%;transform:translateX(-50%) translateY(3px);white-space:nowrap;padding:5px 12px;border-radius:9999px;background:#161618;border:1px solid rgba(255,255,255,.11);color:#ececec;font-size:12px;font-weight:500;line-height:1.35;box-shadow:0 6px 20px rgba(0,0,0,.52);pointer-events:none;opacity:0;transition:opacity 120ms ease,transform 120ms ease;z-index:2147483001}
     .mic-wrap:hover .tip,.mic-wrap:focus-within .tip{opacity:1;transform:translateX(-50%) translateY(0)}
     .mic-wrap.recording .tip{opacity:0 !important}
-    .card{position:fixed;z-index:2147483000;right:24px;bottom:110px;width:min(196px,calc(100vw - 32px));box-sizing:border-box;padding:10px 11px;border:1px solid rgba(255,255,255,.09);border-radius:12px;background:#141416;box-shadow:0 12px 32px rgba(0,0,0,.62);color:#e8e8ec;display:flex;flex-direction:column;gap:9px}
+  </style><span class="mic-wrap"><button class="mic" type="button" aria-label="点击/按住录音"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2.5H7a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7.5L14 2.5Z"/><path d="M14 2.5v5h5"/><path d="M9.5 14v2"/><path d="M12 11.5v5"/><path d="M14.5 13.5v3"/></svg></button><span class="tip" role="tooltip">点击/按住录音</span></span>`;
+  const cardHost = document.createElement('div');
+  cardHost.setAttribute(PORTAL_ATTRIBUTE, version);
+  cardHost.setAttribute('popover', 'manual');
+  cardHost.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;margin:0;padding:0;border:none;background:transparent;overflow:visible;pointer-events:none;z-index:2147483647';
+  const cardShadow = cardHost.attachShadow({ mode: 'open' });
+  cardShadow.innerHTML = `<style>
+    :host{font:inherit;color:var(--color-text-primary,#e6e6e6);pointer-events:none}
+    button{font:inherit;color:inherit;cursor:pointer;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);border-radius:9999px;padding:5px 12px;font-size:12px;font-weight:500;line-height:1.35;transition:background-color 140ms ease,border-color 140ms ease,color 140ms ease}
+    button:hover{background:rgba(255,255,255,.12)} button:disabled{opacity:.42;cursor:not-allowed}
+    .card{pointer-events:auto;position:fixed;z-index:2147483647;right:24px;bottom:110px;width:min(196px,calc(100vw - 32px));box-sizing:border-box;padding:10px 11px;border:1px solid rgba(255,255,255,.09);border-radius:12px;background:#141416;box-shadow:0 12px 32px rgba(0,0,0,.62);color:#e8e8ec;display:flex;flex-direction:column;gap:9px;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
     .hidden{display:none !important}
     .head{display:flex;justify-content:space-between;align-items:center;gap:6px;padding-bottom:7px;border-bottom:1px solid rgba(255,255,255,.07)}
     .head-left{display:flex;align-items:center;gap:6px;min-width:0}
@@ -53,18 +68,31 @@ function installOverlay(version) {
     .danger:hover{background:rgba(239,68,68,.26);border-color:rgba(239,68,68,.5)}
     .primary{background:#e8eaed;border-color:#e8eaed;color:#141416;font-weight:600}
     .primary:hover{background:#ffffff;border-color:#ffffff}
-  </style><span class="mic-wrap"><button class="mic" type="button" aria-label="点击/按住录音"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2.5H7a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7.5L14 2.5Z"/><path d="M14 2.5v5h5"/><path d="M9.5 14v2"/><path d="M12 11.5v5"/><path d="M14.5 13.5v3"/></svg></button><span class="tip" role="tooltip">点击/按住录音</span></span><section class="card hidden" role="dialog" aria-label="语音录音"><div class="head"><div class="head-left"><span class="dot"></span><span class="title">语音录音</span></div><div class="head-right"><span class="time">0:00</span><button class="close-btn" type="button" aria-label="关闭并丢弃">×</button></div></div><div class="player"><button class="play-btn hidden" type="button" aria-label="试听">▶</button><div class="wave" aria-hidden="true">${'<i class="bar"></i>'.repeat(18)}</div></div><div class="error-msg hidden" aria-live="polite"></div><div class="actions"></div></section>`;
+  </style><section class="card hidden" role="dialog" aria-label="语音录音"><div class="head"><div class="head-left"><span class="dot"></span><span class="title">语音录音</span></div><div class="head-right"><span class="time">0:00</span><button class="close-btn" type="button" aria-label="关闭并丢弃">×</button></div></div><div class="player"><button class="play-btn hidden" type="button" aria-label="试听">▶</button><div class="wave" aria-hidden="true">${'<i class="bar"></i>'.repeat(18)}</div></div><div class="error-msg hidden" aria-live="polite"></div><div class="actions"></div></section>`;
   const micWrap = shadow.querySelector('.mic-wrap');
   const mic = shadow.querySelector('.mic');
-  const card = shadow.querySelector('.card');
-  const dot = shadow.querySelector('.dot');
-  const status = shadow.querySelector('.title');
-  const time = shadow.querySelector('.time');
-  const closeBtn = shadow.querySelector('.close-btn');
-  const playBtn = shadow.querySelector('.play-btn');
-  const errorBox = shadow.querySelector('.error-msg');
-  const bars = [...shadow.querySelectorAll('.bar')];
-  const actions = shadow.querySelector('.actions');
+  const card = cardShadow.querySelector('.card');
+  const dot = cardShadow.querySelector('.dot');
+  const status = cardShadow.querySelector('.title');
+  const time = cardShadow.querySelector('.time');
+  const closeBtn = cardShadow.querySelector('.close-btn');
+  const playBtn = cardShadow.querySelector('.play-btn');
+  const errorBox = cardShadow.querySelector('.error-msg');
+  const bars = [...cardShadow.querySelectorAll('.bar')];
+  const actions = cardShadow.querySelector('.actions');
+  function ensurePortal() {
+    const parent = document.body ?? document.documentElement;
+    if (parent && cardHost.parentElement !== parent) parent.append(cardHost);
+  }
+  function showCard() {
+    ensurePortal();
+    card.classList.remove('hidden');
+    try { if (!cardHost.matches(':popover-open')) cardHost.showPopover?.(); } catch {}
+  }
+  function hideCard() {
+    card.classList.add('hidden');
+    try { if (cardHost.matches(':popover-open')) cardHost.hidePopover?.(); } catch {}
+  }
   const editor = () => document.querySelector(EDITOR);
   const composer = () => document.querySelector(COMPOSER);
   const inputBox = () => document.querySelector(INPUT_BOX) ?? composer();
@@ -187,7 +215,7 @@ function installOverlay(version) {
     totalPcmSamples = 0;
     resampleOffset = 0;
     state = 'idle';
-    card.classList.add('hidden');
+    hideCard();
     playBtn.classList.add('hidden');
     dot.classList.remove('live');
     micWrap.classList.remove('recording');
@@ -243,7 +271,7 @@ function installOverlay(version) {
     stopPreview(false);
     state = 'review';
     dot.classList.remove('live');
-    card.classList.remove('hidden');
+    showCard();
     clearError();
     time.textContent = formatTime(durationMs);
     status.textContent = reachedLimit ? '已达上限' : '已录制';
@@ -316,7 +344,7 @@ function installOverlay(version) {
     resampleOffset = 0;
     durationMs = 0;
     time.textContent = '0:00';
-    card.classList.remove('hidden');
+    showCard();
     micWrap.classList.add('recording');
     clearError();
     status.textContent = '启动中…';
@@ -328,7 +356,25 @@ function installOverlay(version) {
     }, MAX_MS);
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('此 renderer 不支持 getUserMedia');
-      const captured = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+      const baseAudio = { channelCount: 1, echoCancellation: true, noiseSuppression: true };
+      const preferredDeviceId = typeof window.__voiceRecorderPreferredDeviceId === 'string'
+        ? window.__voiceRecorderPreferredDeviceId.trim()
+        : '';
+      let captured;
+      if (preferredDeviceId && preferredDeviceId !== 'default') {
+        try {
+          captured = await navigator.mediaDevices.getUserMedia({ audio: { ...baseAudio, deviceId: { exact: preferredDeviceId } } });
+        } catch (deviceError) {
+          if (epoch !== recordingEpoch || (state !== 'recording_pressing' && state !== 'recording_locked')) return;
+          if (deviceError?.name === 'OverconstrainedError' || deviceError?.name === 'NotFoundError') {
+            captured = await navigator.mediaDevices.getUserMedia({ audio: baseAudio });
+          } else {
+            throw deviceError;
+          }
+        }
+      } else {
+        captured = await navigator.mediaDevices.getUserMedia({ audio: baseAudio });
+      }
       if (epoch !== recordingEpoch || (state !== 'recording_pressing' && state !== 'recording_locked')) {
         for (const track of captured.getTracks()) track.stop();
         return;
@@ -530,15 +576,16 @@ function installOverlay(version) {
   mic.addEventListener('pointercancel', () => { if (state === 'recording_pressing') stopRecording(); });
   window.addEventListener('blur', () => { if (state === 'recording_pressing') stopRecording(); });
 
-  const NATIVE_MIC_SELECTOR = '[aria-label="录制语音备忘"],[aria-label*="voice memo" i],[aria-label*="dictate" i],[aria-label*="录制音频"]';
+  const NATIVE_MIC_SELECTOR = '[aria-label*="录制语音"],[aria-label*="语音备忘"],[aria-label*="录制音频"],[aria-label*="听写"],[aria-label*="voice memo" i],[aria-label*="dictate" i]';
+  const PRIMARY_ACTION_SELECTOR = '[data-testid="voice-start-button"],[data-testid*="send" i],button[aria-label*="发送"],button[aria-label*="Send" i]';
   const mount = () => {
+    if (disposed) return;
     for (const other of document.querySelectorAll(`[${HOST_ATTRIBUTE}]`)) {
       if (other !== host) {
         try { other.__voiceRecorderDispose?.(); } catch {}
         other.remove();
       }
     }
-    if (host.isConnected) return;
     const footer = document.querySelector('[data-agent-composer-root]');
     const box = document.querySelector('[data-testid="agent-input-box"]');
     if (!footer || !box || !box.contains(footer)) return;
@@ -552,21 +599,44 @@ function installOverlay(version) {
         const directChildren = [...row.children].filter(el => el !== host && !el.hasAttribute(HOST_ATTRIBUTE));
         const rightmost = directChildren[directChildren.length - 1];
         if (rightmost && rightmost !== nativeRecord && !rightmost.contains(nativeRecord)) {
+          if (host.parentElement === row && host.nextElementSibling === rightmost) return;
           rightmost.insertAdjacentElement('beforebegin', host);
           return;
         }
       }
+      if (host.parentElement === nativeRecord.parentElement && host.nextElementSibling === nativeRecord) return;
       nativeRecord.insertAdjacentElement('beforebegin', host);
       return;
     }
-    footer.append(host);
+    const primaryAction = footer.querySelector(PRIMARY_ACTION_SELECTOR);
+    if (primaryAction) {
+      let target = primaryAction;
+      while (target.parentElement && target.parentElement !== footer && target.parentElement.children.length === 1) {
+        target = target.parentElement;
+      }
+      if (host.parentElement === target.parentElement && host.nextElementSibling === target) return;
+      target.insertAdjacentElement('beforebegin', host);
+      return;
+    }
+    if (!host.isConnected) footer.append(host);
   };
   const observer = new MutationObserver(mount);
   observer.observe(document.documentElement, { childList: true, subtree: true });
   mount();
-  host.__voiceRecorderDispose = () => { observer.disconnect(); window.removeEventListener('keydown', onKeyDown, true); reset(); };
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    observer.disconnect();
+    window.removeEventListener('keydown', onKeyDown, true);
+    reset();
+    host.remove();
+    cardHost.remove();
+    if (window.__voiceRecorderDispose === dispose) delete window.__voiceRecorderDispose;
+  };
+  host.__voiceRecorderDispose = dispose;
+  window.__voiceRecorderDispose = dispose;
 }
 
-export function buildOverlayBundle(version = '8') {
+export function buildOverlayBundle(version = '12') {
   return `(${installOverlay.toString()})(${JSON.stringify(version)})`;
 }
